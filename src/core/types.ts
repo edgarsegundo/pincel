@@ -9,6 +9,8 @@ export interface BaseObject {
   size: Size;
   /** Tamanho do texto/rótulo em px, independente do tamanho da forma. Sem ele, vale TEXT_PX[size]. */
   fontPx?: number;
+  /** Objetos com o mesmo groupId se selecionam e se movem juntos. */
+  groupId?: string;
   seed: number;
   createdAt: number;
   /** Presente quando o objeto nasceu da conversão de um traço livre. */

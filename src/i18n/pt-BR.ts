@@ -8,6 +8,7 @@ export const ptBR = {
   undo: 'Desfazer (⌘Z)', redo: 'Refazer (⇧⌘Z)', clear: 'Limpar quadro', cleared: 'Quadro limpo', undoAction: 'Desfazer',
   auto: 'Auto-endireitar formas (⌥A)', style: 'Estilo das formas', theme: 'Alternar tema', settings: 'Configurações',
   'shape.ellipse': 'Círculo', 'shape.rectangle': 'Retângulo', 'shape.triangle': 'Triângulo', 'shape.diamond': 'Decisão',
+  group: 'Agrupar (⌘G)', ungroup: 'Desagrupar (⇧⌘G)',
   align: 'Alinhar', 'align.left': 'Alinhar à esquerda', 'align.centerX': 'Centralizar na horizontal', 'align.right': 'Alinhar à direita',
   'align.top': 'Alinhar ao topo', 'align.centerY': 'Centralizar na vertical', 'align.bottom': 'Alinhar à base',
   'align.distributeX': 'Distribuir na horizontal', 'align.distributeY': 'Distribuir na vertical',

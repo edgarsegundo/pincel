@@ -32,6 +32,7 @@ function cleanOptional(o: any): WhiteboardObject {
   const goodSpans = (a: unknown, len: number) => Array.isArray(a) && a.every((x) => x && Number.isInteger(x.s) && Number.isInteger(x.e) && x.s >= 0 && x.e > x.s && x.e <= len && COLORS.has(x.color));
   if (out.spans !== undefined && !(typeof out.text === 'string' && goodSpans(out.spans, out.text.length))) delete out.spans;
   if (out.label?.spans !== undefined && !goodSpans(out.label.spans, out.label.text?.length ?? 0)) out.label = { text: out.label.text };
+  if (out.groupId !== undefined && !(typeof out.groupId === 'string' && out.groupId)) delete out.groupId;
   if (out.fontPx !== undefined && !(num(out.fontPx) && out.fontPx >= 4 && out.fontPx <= 1000)) delete out.fontPx;
   if (out.fill !== undefined && !FILLS.has(out.fill)) delete out.fill;
   if (out.recognizedFrom !== undefined) {

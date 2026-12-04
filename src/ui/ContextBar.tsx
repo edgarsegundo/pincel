@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'preact/compat';
 import { useRef } from 'preact/hooks';
 import { alignObjects, type AlignKind } from '../core/align';
 import { duplicate } from '../core/clipboard';
+import { canGroup, canUngroup, groupSelected, ungroupSelected } from '../core/groups';
 import { commit, removeObjects, store, updateSelected } from '../core/store';
 import type { ColorToken, Fill, Line, WhiteboardObject } from '../core/types';
 import { t, type Key } from '../i18n';
 import { settings } from '../settings/settings';
 import { applyEditColor, isEditing } from '../input/text-capture';
-import { Align, AlignBottom, AlignCenterX, AlignCenterY, AlignLeft, AlignRight, AlignTop, Arrow, ArrowBoth, Copy, DistributeX, DistributeY, FillHachure, FillNone, FillSolid, Minus, Trash } from './icons';
+import { GroupIcon, UngroupIcon, Align, AlignBottom, AlignCenterX, AlignCenterY, AlignLeft, AlignRight, AlignTop, Arrow, ArrowBoth, Copy, DistributeX, DistributeY, FillHachure, FillNone, FillSolid, Minus, Trash } from './icons';
 
 const COLORS: ColorToken[] = ['ink', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'violet'];
 const CLOSED = new Set(['rectangle', 'diamond', 'ellipse', 'triangle']);
@@ -85,6 +86,8 @@ export function ContextBar() {
         <button class="btn" title={t(`arrow.${a}` as Key)} onClick={() => set((o) => (o.type === 'line' ? { ...o, arrowhead: a } : o))}><Icon /></button>
       ))}
       {selection.length > 1 && <AlignMenu count={selection.length} />}
+      {canGroup(sel) && <button class="btn" title={t('group')} aria-label={t('group')} onClick={groupSelected}><GroupIcon /></button>}
+      {canUngroup(sel) && <button class="btn" title={t('ungroup')} aria-label={t('ungroup')} onClick={ungroupSelected}><UngroupIcon /></button>}
       <span class="sep" />
       <button class="btn" title={t('duplicate')} onClick={duplicate}><Copy /></button>
       <button class="btn" title={t('delete')} onClick={() => removeObjects(selection)}><Trash /></button>

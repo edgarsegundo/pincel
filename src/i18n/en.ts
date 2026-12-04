@@ -10,6 +10,7 @@ export const en: { [K in keyof Dict]: string } = {
   undo: 'Undo (⌘Z)', redo: 'Redo (⇧⌘Z)', clear: 'Clear board', cleared: 'Board cleared', undoAction: 'Undo',
   auto: 'Auto-straighten shapes (⌥A)', style: 'Shape style', theme: 'Toggle theme', settings: 'Settings',
   'shape.ellipse': 'Circle', 'shape.rectangle': 'Rectangle', 'shape.triangle': 'Triangle', 'shape.diamond': 'Decision',
+  group: 'Group (⌘G)', ungroup: 'Ungroup (⇧⌘G)',
   align: 'Align', 'align.left': 'Align left', 'align.centerX': 'Center horizontally', 'align.right': 'Align right',
   'align.top': 'Align top', 'align.centerY': 'Center vertically', 'align.bottom': 'Align bottom',
   'align.distributeX': 'Distribute horizontally', 'align.distributeY': 'Distribute vertically',

@@ -5,9 +5,12 @@ import { labelTextBox } from './text';
 /** Lado da alça de arrastar, em pixels de tela. */
 export const GRIP_PX = 26;
 
+/** As alças acompanham o zoom (crescem e encolhem com o desenho), mas só dentro de um limite, para não sumirem nem tomarem a tela. */
+export const handleScale = (zoom: number) => Math.min(1.8, Math.max(0.6, zoom));
+
 /** Alça no canto superior esquerdo, logo fora da caixa do objeto (coordenadas do quadro). */
 export function gripBox(o: WhiteboardObject, zoom: number): Box {
-  const b = bounds(o), s = GRIP_PX / zoom, overlap = 4 / zoom;
+  const k = handleScale(zoom), b = bounds(o), s = (GRIP_PX * k) / zoom, overlap = (4 * k) / zoom;
   return { x: b.x - s + overlap, y: b.y - s + overlap, w: s, h: s };
 }
 
@@ -22,7 +25,7 @@ export function resizeHandle(objects: WhiteboardObject[], selection: string[], z
     x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
   }
   if (x0 === Infinity) return null;
-  const s = GRIP_PX / zoom, overlap = 4 / zoom;
+  const k = handleScale(zoom), s = (GRIP_PX * k) / zoom, overlap = (4 * k) / zoom;
   return { box: { x: x1 - overlap, y: y1 - overlap, w: s, h: s }, anchor: [x0, y0], bounds: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
 }
 
@@ -33,7 +36,7 @@ export function labelHandle(o: WhiteboardObject, zoom: number): { box: Box; cent
   if (!canLabel(o)) return null;
   const t = labelTextBox(o as never, labelBoxOf(o));
   if (!t) return null;
-  const s = 22 / zoom;
+  const s = (22 * handleScale(zoom)) / zoom;
   return { box: { x: t.x + t.w - s / 2, y: t.y + t.h - s / 2, w: s, h: s }, center: [t.x + t.w / 2, t.y + t.h / 2] };
 }
 

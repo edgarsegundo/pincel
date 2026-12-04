@@ -1,6 +1,7 @@
 import { addObject, commitFrom, preview, removeObjects, replaceObject, select, setViewport, store } from '../core/store';
 import { reconnect } from '../core/bindings';
 import { cloneObjects } from '../core/clipboard';
+import { expandGroups, toggleInSelection } from '../core/groups';
 import { rid } from '../core/ids';
 import { FONT_PX_MAX, FONT_PX_MIN, textPx } from '../core/types';
 import type { Box, Freehand, Shape, Vec2, WhiteboardObject } from '../core/types';
@@ -202,7 +203,7 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
     }
     if (isClick && hitAtDown) {
       const id = hitAtDown.id;
-      select(lastShift ? (s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]) : [id]);
+      select(lastShift ? toggleInSelection(s.objects, s.selection, id) : expandGroups(s.objects, [id]));
       return;
     }
     if (isClick) { if (s.selection.length) select([]); return; }
@@ -257,7 +258,7 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
     const grip = [...s.objects].reverse().find((o) => inBox(gripBox(o, zoom()), p));
     if (grip) { // alça de arrastar: seleciona o objeto (Shift soma à seleção) e já começa a mover
       hitAtDown = grip;
-      if (!s.selection.includes(grip.id)) select(multi(e) ? [...s.selection, grip.id] : [grip.id]);
+      if (!s.selection.includes(grip.id)) select(multi(e) ? toggleInSelection(s.objects, s.selection, grip.id) : expandGroups(s.objects, [grip.id]));
       moveBase = moveObjs = s.objects;
       dupPending = e.altKey;
       mode = 'move';
@@ -337,7 +338,7 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
         const b = bounds(o);
         return b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.h <= y + h;
       }).map((o) => o.id);
-      const next = [...new Set([...marqueeBase, ...inside])];
+      const next = expandGroups(store.getState().objects, [...new Set([...marqueeBase, ...inside])]);
       const cur = store.getState().selection;
       if (next.length !== cur.length || next.some((id, i) => id !== cur[i])) select(next);
       renderer.invalidateActive();
@@ -384,7 +385,7 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
     else if (mode === 'marquee') {
       if (!moved && hitAtDown) { // clique simples: alterna o objeto na seleção
         const id = hitAtDown.id;
-        select(marqueeBase.includes(id) ? marqueeBase.filter((x) => x !== id) : [...marqueeBase, id]);
+        select(toggleInSelection(store.getState().objects, marqueeBase, id));
       }
       live.marquee = null;
     } else if (mode === 'font') {

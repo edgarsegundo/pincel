@@ -9,9 +9,11 @@ let pasteCount = 0;
 /** Clona com ids novos. Ligações de linhas são remapeadas para as cópias ou removidas. */
 export function cloneObjects(objs: WhiteboardObject[], offset = 0): WhiteboardObject[] {
   const ids = new Map(objs.map((o) => [o.id, rid()]));
+  const groups = new Map<string, string>(); // cada grupo copiado vira um grupo novo
   return objs.map((o) => {
     const moved = offset ? translate(o, [offset, offset]) : o;
     const copy = { ...moved, id: ids.get(o.id)!, createdAt: Date.now() } as WhiteboardObject;
+    if (copy.groupId) copy.groupId = groups.get(copy.groupId) ?? (groups.set(copy.groupId, rid()), groups.get(copy.groupId)!);
     if (copy.type === 'line' && copy.bindings) {
       const b: NonNullable<typeof copy.bindings> = {};
       for (const side of ['from', 'to'] as const) {

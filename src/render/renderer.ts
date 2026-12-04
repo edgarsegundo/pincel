@@ -2,7 +2,7 @@ import getStroke from 'perfect-freehand';
 import { store } from '../core/store';
 import { STROKE_PX, type ColorToken, type Freehand, type Size, type WhiteboardObject } from '../core/types';
 import { bounds, labelBoxOf } from '../shapes';
-import { gripBox, resizeHandle, selectedLabelHandle } from '../shapes/grip';
+import { gripBox, handleScale, resizeHandle, selectedLabelHandle } from '../shapes/grip';
 import { drawLabel, drawText } from '../shapes/text';
 import type { Shape, Vec2 } from '../core/types';
 import { drawStyledShape } from './path-cache';
@@ -233,10 +233,10 @@ export function createRenderer(staticCanvas: HTMLCanvasElement, activeCanvas: HT
           const near = live.hoverObjs.includes(o.id); // ponteiro na área do objeto: visual de sempre; fora dela, só um sinal bem discreto
           actx.globalAlpha = hot ? 1 : near ? (sel.has(o.id) ? 0.3 : 0.1) : sel.has(o.id) ? 0.1 : 0.05;
           actx.fillStyle = accent;
-          actx.beginPath(); actx.roundRect(gx, gy, g.w, g.h, 6 / z); actx.fill();
+          actx.beginPath(); actx.roundRect(gx, gy, g.w, g.h, (6 * handleScale(z)) / z); actx.fill();
           // ícone de "mover": quatro pontas de seta
           actx.globalAlpha = hot ? 1 : near ? (sel.has(o.id) ? 0.55 : 0.3) : sel.has(o.id) ? 0.2 : 0.12;
-          actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = 2 / z; actx.lineCap = 'round';
+          actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = (2 * handleScale(z)) / z; actx.lineCap = 'round';
           const cx = gx + g.w / 2, cy = gy + g.h / 2, r = g.w * 0.3, a = g.w * 0.1;
           actx.beginPath();
           actx.moveTo(cx - r, cy); actx.lineTo(cx + r, cy); actx.moveTo(cx, cy - r); actx.lineTo(cx, cy + r);
@@ -254,9 +254,9 @@ export function createRenderer(staticCanvas: HTMLCanvasElement, activeCanvas: HT
           const g = h.box, hot = live.hoverResize || live.resizing;
           actx.globalAlpha = hot ? 1 : 0.3;
           actx.fillStyle = accent;
-          actx.beginPath(); actx.roundRect(g.x, g.y, g.w, g.h, 6 / z); actx.fill();
+          actx.beginPath(); actx.roundRect(g.x, g.y, g.w, g.h, (6 * handleScale(z)) / z); actx.fill();
           actx.globalAlpha = hot ? 1 : 0.55;
-          actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = 2 / z; actx.lineCap = 'round';
+          actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = (2 * handleScale(z)) / z; actx.lineCap = 'round';
           const cx = g.x + g.w / 2, cy = g.y + g.h / 2, r = g.w * 0.28, a = g.w * 0.18;
           actx.beginPath();
           actx.moveTo(cx - r, cy - r); actx.lineTo(cx + r, cy + r);
@@ -272,7 +272,7 @@ export function createRenderer(staticCanvas: HTMLCanvasElement, activeCanvas: HT
           const g = lh.box, hot = live.hoverFont || live.fontSizing;
           actx.globalAlpha = hot ? 1 : 0.4;
           actx.fillStyle = accent;
-          actx.beginPath(); actx.roundRect(g.x, g.y, g.w, g.h, 6 / z); actx.fill();
+          actx.beginPath(); actx.roundRect(g.x, g.y, g.w, g.h, (6 * handleScale(z)) / z); actx.fill();
           actx.globalAlpha = hot ? 1 : 0.85;
           actx.fillStyle = hot ? '#fff' : accent;
           actx.font = `700 ${g.h * 0.72}px sans-serif`; actx.textAlign = 'center'; actx.textBaseline = 'middle';

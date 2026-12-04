@@ -1,5 +1,6 @@
 import { h, render } from 'preact';
 import { copy, cut, duplicate, paste, selectAll } from './core/clipboard';
+import { groupSelected, ungroupSelected } from './core/groups';
 import { redo, store, undo } from './core/store';
 import { attachInput } from './input/pointer';
 import { initShapeMenu } from './input/shape-menu';
@@ -58,6 +59,7 @@ store.subscribe((s, prev) => {
 const shortcuts: Record<string, (shift: boolean) => void> = {
   KeyZ: (shift) => (shift ? redo() : undo()),
   Digit0: () => resetZoom(), Digit1: () => fitContent(),
+  KeyG: (shift) => (shift ? ungroupSelected() : groupSelected()),
   KeyC: copy, KeyX: cut, KeyV: paste, KeyD: duplicate, KeyA: selectAll,
 };
 window.addEventListener('keydown', (e) => {

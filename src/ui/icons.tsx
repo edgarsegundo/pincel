@@ -28,4 +28,6 @@ export const DistributeY = I('M3 4h18M3 20h18M8 9h8v6H8z');
 export const Circle = () => <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /></svg>;
 export const Triangle = I('M12 4 21 20H3z');
 export const Diamond = I('M12 3 21 12 12 21 3 12z');
+export const GroupIcon = () => <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="2 3" /><rect x="7" y="7" width="6" height="6" /><rect x="11" y="11" width="6" height="6" /></svg>;
+export const UngroupIcon = () => <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" /><rect x="13" y="13" width="8" height="8" /></svg>;
 export const Download = I('M12 3v12M7 10l5 5 5-5M5 21h14');
