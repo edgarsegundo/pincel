@@ -5,6 +5,14 @@
 export interface Settings {
   autoStraighten: boolean;
   scribbleErase: boolean;
+  hoverDraw: boolean;
+  hoverPauseMs: number;
+  hoverMinSizePx: number;
+  hoverMaxGap: number;
+  hoverThreshold: number;
+  hoverJitterPx: number;
+  hoverAi: boolean;
+  hoverTrail: 'dotted' | 'hidden';
   connectors: boolean;
   learning: boolean;
   aiAssist: boolean;
@@ -37,6 +45,14 @@ const detectLanguage = (): Settings['language'] =>
 export const defaults = (): Settings => ({
   autoStraighten: true,
   scribbleErase: true,
+  hoverDraw: false,
+  hoverPauseMs: 400,
+  hoverMinSizePx: 40,
+  hoverMaxGap: 0.25,
+  hoverThreshold: 0.65,
+  hoverJitterPx: 2,
+  hoverAi: true,
+  hoverTrail: 'dotted',
   connectors: true,
   learning: true,
   aiAssist: true,
@@ -64,6 +80,7 @@ export const schema: Field[] = [
   { key: 'shapeStyle', kind: 'select', options: ['rough', 'clean'], group: 'basic' },
   { key: 'autoStraighten', kind: 'toggle', group: 'basic' },
   { key: 'scribbleErase', kind: 'toggle', group: 'basic' },
+  { key: 'hoverDraw', kind: 'toggle', group: 'basic' },
   { key: 'connectors', kind: 'toggle', group: 'basic' },
   { key: 'learning', kind: 'toggle', group: 'basic' },
   { key: 'aiAssist', kind: 'toggle', group: 'basic' },
@@ -72,6 +89,13 @@ export const schema: Field[] = [
   { key: 'snapProportion', kind: 'toggle', group: 'basic' },
   { key: 'snapSize', kind: 'toggle', group: 'basic' },
   { key: 'snapAlign', kind: 'toggle', group: 'basic' },
+  { key: 'hoverPauseMs', kind: 'range', min: 200, max: 1000, step: 50, group: 'advanced' },
+  { key: 'hoverMinSizePx', kind: 'range', min: 20, max: 200, step: 5, group: 'advanced' },
+  { key: 'hoverThreshold', kind: 'range', min: 0.3, max: 0.95, step: 0.01, group: 'advanced' },
+  { key: 'hoverMaxGap', kind: 'range', min: 0.05, max: 0.4, step: 0.01, group: 'advanced' },
+  { key: 'hoverJitterPx', kind: 'range', min: 1, max: 8, step: 1, group: 'advanced' },
+  { key: 'hoverTrail', kind: 'select', options: ['dotted', 'hidden'], group: 'advanced' },
+  { key: 'hoverAi', kind: 'toggle', group: 'advanced' },
   { key: 'holdMs', kind: 'range', min: 200, max: 800, step: 50, group: 'advanced' },
   { key: 'releaseThreshold', kind: 'range', min: 0.7, max: 1, step: 0.01, group: 'advanced' },
   { key: 'holdThreshold', kind: 'range', min: 0.3, max: 0.9, step: 0.01, group: 'advanced' },

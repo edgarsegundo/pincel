@@ -7,6 +7,8 @@ export interface BaseObject {
   type: string;
   color: ColorToken;
   size: Size;
+  /** Tamanho do texto/rótulo em px, independente do tamanho da forma. Sem ele, vale TEXT_PX[size]. */
+  fontPx?: number;
   seed: number;
   createdAt: number;
   /** Presente quando o objeto nasceu da conversão de um traço livre. */
@@ -27,15 +29,19 @@ export interface Freehand extends BaseObject {
   points: number[];
 }
 
+/** Trecho [s, e) do texto com cor própria (índices em caracteres). */
+export interface Span { s: number; e: number; color: ColorToken }
+
 export interface Text extends BaseObject {
   type: 'text';
+  spans?: Span[];
   x: number; // canto superior esquerdo
   y: number;
   text: string;
 }
 
 export type Fill = 'none' | 'solid' | 'hachure';
-export interface Label { text: string }
+export interface Label { text: string; spans?: Span[] }
 /** Campos comuns das formas fechadas. */
 interface Closed extends BaseObject { fill?: Fill; label?: Label }
 
@@ -66,3 +72,5 @@ export const STROKE_PX: Record<Size, number> = { s: 2, m: 4, l: 7 };
 export interface Box { x: number; y: number; w: number; h: number }
 
 export const TEXT_PX: Record<Size, number> = { s: 20, m: 30, l: 44 };
+export const FONT_PX_MIN = 8, FONT_PX_MAX = 240;
+export const textPx = (o: { size: Size; fontPx?: number }) => o.fontPx ?? TEXT_PX[o.size];

@@ -25,14 +25,16 @@ export function releaseCandidate(points: number[]): { type: string; confidence: 
 }
 
 /** Classifica o traço. A geometria final é sempre calculada aqui, nunca por IA. */
-export function recognize(points: number[], trigger: Trigger): Recognition | null {
-  const prepared = prepare(points);
+export interface RecognizeOpts { threshold?: number; closedGap?: number }
+
+export function recognize(points: number[], trigger: Trigger, opts: RecognizeOpts = {}): Recognition | null {
+  const prepared = prepare(points, opts.closedGap);
   if (!prepared) return null;
 
   const candidates = rank(prepared);
   const best = candidates[0];
   if (!best) return null;
-  const threshold = trigger === 'release' ? releaseThreshold(best.type) : config.holdThreshold;
+  const threshold = opts.threshold ?? (trigger === 'release' ? releaseThreshold(best.type) : config.holdThreshold);
   if (best.m.confidence < threshold) return null;
 
   if (trigger === 'release' && ambiguous(candidates)) return null; // ambíguo: fica livre (ou vai ao JEV)

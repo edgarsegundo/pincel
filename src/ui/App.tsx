@@ -4,8 +4,10 @@ import type { ColorToken, Fill, Size } from '../core/types';
 import { t, type Key } from '../i18n';
 import { effectiveTheme, setSetting, settings } from '../settings/settings';
 import { fitContent } from '../viewport/actions';
-import { ContextBar } from './ContextBar';
+import { applyEditColor } from '../input/text-capture';
+import { ContextBar, keepFocus } from './ContextBar';
 import { Menu } from './Menu';
+import { ShapeMenu } from './ShapeMenu';
 import { FillHachure, FillNone, FillSolid, Gear, Moon, Pencil, Redo, Square, Sun, Trash, Undo, Wand } from './icons';
 import { SettingsSheet } from './SettingsSheet';
 
@@ -42,9 +44,10 @@ export function App() {
     <>
       <div class={`hint ${empty ? '' : 'hidden'}`}>{t('hint')}</div>
       <ContextBar />
+      <ShapeMenu />
       <div class="toolbar" role="toolbar">
         {COLORS.map((c) => (
-          <button class="btn" aria-pressed={c === color} title={t(`color.${c}` as Key)} onClick={() => store.setState({ color: c })}>
+          <button class="btn" aria-pressed={c === color} title={t(`color.${c}` as Key)} onMouseDown={keepFocus} onClick={() => applyEditColor(c) || store.setState({ color: c })}>
             <span class="swatch" style={{ background: `var(--draw-${c})` }} />
           </button>
         ))}

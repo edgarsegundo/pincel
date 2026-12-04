@@ -29,6 +29,10 @@ export function isValidObject(o: any): o is WhiteboardObject {
 function cleanOptional(o: any): WhiteboardObject {
   const out = { ...o };
   if (out.label !== undefined && !(out.label && typeof out.label.text === 'string')) delete out.label;
+  const goodSpans = (a: unknown, len: number) => Array.isArray(a) && a.every((x) => x && Number.isInteger(x.s) && Number.isInteger(x.e) && x.s >= 0 && x.e > x.s && x.e <= len && COLORS.has(x.color));
+  if (out.spans !== undefined && !(typeof out.text === 'string' && goodSpans(out.spans, out.text.length))) delete out.spans;
+  if (out.label?.spans !== undefined && !goodSpans(out.label.spans, out.label.text?.length ?? 0)) out.label = { text: out.label.text };
+  if (out.fontPx !== undefined && !(num(out.fontPx) && out.fontPx >= 4 && out.fontPx <= 1000)) delete out.fontPx;
   if (out.fill !== undefined && !FILLS.has(out.fill)) delete out.fill;
   if (out.recognizedFrom !== undefined) {
     const r = out.recognizedFrom;

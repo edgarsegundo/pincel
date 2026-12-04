@@ -18,7 +18,8 @@ export function toVecs(flat: number[]): Vec2[] {
   return v;
 }
 
-export function prepare(flat: number[]): Prepared | null {
+/** `closedGap`: lacuna início–fim (fração do comprimento) que ainda conta como fechado. */
+export function prepare(flat: number[], closedGap: number = config.closedGap): Prepared | null {
   const raw = toVecs(flat);
   if (raw.length < 3) return null;
   const length = polylineLength(raw);
@@ -26,7 +27,7 @@ export function prepare(flat: number[]): Prepared | null {
   const diag = Math.hypot(box.w, box.h);
   if (length < 1e-6 || diag < 1e-6) return null;
   const gap = dist(raw[0]!, raw[raw.length - 1]!) / length;
-  const closed = gap < config.closedGap;
+  const closed = gap < closedGap;
   return {
     pts: resample(raw, 64),
     length,
@@ -34,6 +35,6 @@ export function prepare(flat: number[]): Prepared | null {
     diag,
     gap,
     closed,
-    closeFactor: 1 - 0.25 * Math.min(1, gap / config.closedGap) ** 2,
+    closeFactor: 1 - 0.25 * Math.min(1, gap / closedGap) ** 2,
   };
 }

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'preact/compat';
 import { store } from '../core/store';
 import { refocusCapture } from '../input/text-capture';
 import { t, type Key } from '../i18n';
+import { ptBR } from '../i18n/pt-BR';
 import { schema, type Field } from '../settings/schema';
 import { resetSettings, setSetting, settings } from '../settings/settings';
 
@@ -11,7 +12,10 @@ function Row({ f }: { f: Field }) {
   const set = (x: unknown) => setSetting(f.key, x as never);
   return (
     <label class="row">
-      <span>{t(`field.${f.key}` as Key)}</span>
+      <span>
+        {t(`field.${f.key}` as Key)}
+        {`hint.${f.key}` in ptBR && <span class="tip" tabIndex={0} role="note" data-tip={t(`hint.${f.key}` as Key)} aria-label={t(`hint.${f.key}` as Key)}>?</span>}
+      </span>
       {f.kind === 'toggle' && <input type="checkbox" checked={v} onChange={(e) => set(e.currentTarget.checked)} />}
       {f.kind === 'select' && (
         <select value={v} onChange={(e) => set(e.currentTarget.value)}>

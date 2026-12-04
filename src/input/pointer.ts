@@ -2,6 +2,7 @@ import { addObject, commitFrom, preview, removeObjects, replaceObject, select, s
 import { reconnect } from '../core/bindings';
 import { cloneObjects } from '../core/clipboard';
 import { rid } from '../core/ids';
+import { FONT_PX_MAX, FONT_PX_MIN, textPx } from '../core/types';
 import type { Box, Freehand, Shape, Vec2, WhiteboardObject } from '../core/types';
 import { detectScribble } from '../gestures/scribble';
 import { beautify } from '../recognition/beautify';
@@ -15,19 +16,26 @@ import { cueFor } from '../recognition/cue';
 import { fadeOut, live, showCue, startMorph } from '../render/renderer';
 import { bounds, canLabel, closedContaining, geomBox, pickAt, scaleObject, translate } from '../shapes';
 import { dist } from '../shapes/geometry';
+import { gripBox, inBox, resizeHandle, selectedLabelHandle } from '../shapes/grip';
 import { panBy, screenToBoard, zoomAt } from '../viewport/viewport';
 import { settings, setSetting } from '../settings/settings';
+import { attachHoverDraw } from './hover-draw';
+import { confirmPlacing, isPlacing, updatePlacing } from './shape-menu';
 import { blocked, startEdit, startEditLabel, startNewAt } from './text-capture';
 
 type Renderer = { invalidateActive(): void; invalidateStatic(): void };
 
 const CLICK_PX = 4;
 const CLICK_MS = 300;
+/** Distância (px de tela) além da caixa do objeto em que o ponteiro já "enxerga" o objeto. */
+const HOVER_MARGIN_PX = 56;
+/** Seleção múltipla: Cmd (Mac), Ctrl (Windows) ou Shift. */
+const multi = (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => e.shiftKey || e.metaKey || e.ctrlKey;
 
 interface HoldShape { base: Shape; stroke: Freehand; anchor: Vec2; handle: Vec2; cur: Shape; adjusted: boolean }
 
 export function attachInput(el: HTMLElement, renderer: Renderer) {
-  let mode: 'none' | 'draw' | 'pan' | 'move' = 'none';
+  let mode: 'none' | 'draw' | 'pan' | 'move' | 'resize' | 'font' | 'marquee' = 'none';
   let spaceDown = false;
   let lastX = 0, lastY = 0;
   let downX = 0, downY = 0, downT = 0;
@@ -37,7 +45,12 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
   let moveBase: WhiteboardObject[] = []; // estado para desfazer
   let moveObjs: WhiteboardObject[] = []; // objetos de partida do arrasto (inclui cópias)
   let dupPending = false;
+  let editOnClick = false; // clique simples num objeto já selecionado abre a edição do texto
   let moveStart: Vec2 = [0, 0];
+  let marqueeStart: Vec2 = [0, 0];
+  let marqueeBase: string[] = [];
+  let fontInfo: { id: string; center: Vec2; d0: number; base: number } | null = null;
+  let resizeInfo: { anchor: Vec2; w: number; h: number; ids: Set<string> } | null = null;
 
   // reconhecimento
   let holdTimer = 0;
@@ -217,17 +230,55 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
   // ---------- eventos ----------
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
-    lastX = downX = e.clientX; lastY = downY = e.clientY; downT = Date.now(); moved = false; lastShift = e.shiftKey;
+    if (isPlacing()) { confirmPlacing(); return; } // clique confirma o tamanho da forma recém-criada
+    lastX = downX = e.clientX; lastY = downY = e.clientY; downT = Date.now(); moved = false; lastShift = multi(e);
     if (e.button === 1 || spaceDown) { mode = 'pan'; return; }
     if (e.button !== 0) return;
+    const hovered = live.hoverObjs; // a alça só existe (e só pega clique) enquanto o objeto está em foco
+    live.hoverObjs = [];
 
     const s = store.getState();
     const p = toBoard(e);
-    hitAtDown = pickAt(s.objects, p, tol());
-
-    if (hitAtDown && s.selection.includes(hitAtDown.id) && !e.shiftKey) {
+    const lh = selectedLabelHandle(s.objects, s.selection, zoom());
+    if (lh && inBox(lh.box, p)) { // alça do tamanho do texto do rótulo
+      moveBase = s.objects;
+      fontInfo = { id: lh.o.id, center: lh.center, d0: Math.max(Math.hypot(p[0] - lh.center[0], p[1] - lh.center[1]), 1), base: textPx(lh.o) };
+      mode = 'font';
+      live.fontSizing = true;
+      return;
+    }
+    const rh = resizeHandle(s.objects, s.selection, zoom());
+    if (rh && inBox(rh.box, p)) { // alça de redimensionar
+      moveBase = s.objects;
+      resizeInfo = { anchor: rh.anchor, w: Math.max(rh.bounds.w, 1), h: Math.max(rh.bounds.h, 1), ids: new Set(s.selection) };
+      mode = 'resize';
+      live.resizing = true;
+      return;
+    }
+    const grip = [...s.objects].reverse().find((o) => hovered.includes(o.id) && inBox(gripBox(o, zoom()), p));
+    if (grip) { // alça de arrastar: seleciona o objeto (Shift soma à seleção) e já começa a mover
+      hitAtDown = grip;
+      if (!s.selection.includes(grip.id)) select(multi(e) ? [...s.selection, grip.id] : [grip.id]);
       moveBase = moveObjs = s.objects;
       dupPending = e.altKey;
+      mode = 'move';
+      moveStart = p;
+      return;
+    }
+    hitAtDown = pickAt(s.objects, p, tol());
+    editOnClick = false;
+
+    if (e.metaKey || e.ctrlKey) { // Cmd/Ctrl: clique alterna o objeto; arrastar desenha o retângulo de seleção
+      mode = 'marquee';
+      marqueeStart = p;
+      marqueeBase = s.selection;
+      return;
+    }
+
+    if (hitAtDown && s.selection.includes(hitAtDown.id) && !multi(e)) {
+      moveBase = moveObjs = s.objects;
+      dupPending = e.altKey;
+      editOnClick = s.selection.length === 1 && !e.altKey && (hitAtDown.type === 'text' || canLabel(hitAtDown));
       mode = 'move';
       moveStart = p;
       return;
@@ -249,10 +300,27 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
   });
 
   el.addEventListener('pointermove', (e) => {
+    if (isPlacing()) { updatePlacing(e); return; }
     if (mode === 'none') {
       const s = store.getState();
       const h = pickAt(s.objects, toBoard(e), tol());
-      el.style.cursor = spaceDown ? 'grab' : h && s.selection.includes(h.id) ? 'move' : '';
+      const lh = selectedLabelHandle(s.objects, s.selection, zoom());
+      const onLh = !!lh && inBox(lh.box, toBoard(e));
+      if (onLh !== live.hoverFont) { live.hoverFont = onLh; renderer.invalidateActive(); }
+      const rh = resizeHandle(s.objects, s.selection, zoom());
+      const onRh = !!rh && inBox(rh.box, toBoard(e));
+      if (onRh !== live.hoverResize) { live.hoverResize = onRh; renderer.invalidateActive(); }
+      const bp = toBoard(e);
+      const m = HOVER_MARGIN_PX / zoom(); // margem generosa: a alça aparece antes de entrar no objeto
+      const hov = s.objects.filter((o) => {
+        const b = bounds(o);
+        return bp[0] >= b.x - m && bp[0] <= b.x + b.w + m && bp[1] >= b.y - m && bp[1] <= b.y + b.h + m;
+      });
+      const ids = hov.map((o) => o.id);
+      if (ids.length !== live.hoverObjs.length || ids.some((id, i) => id !== live.hoverObjs[i])) { live.hoverObjs = ids; renderer.invalidateActive(); }
+      const g = [...hov].reverse().find((o) => inBox(gripBox(o, zoom()), bp));
+      if ((g?.id ?? null) !== live.hoverGrip) { live.hoverGrip = g?.id ?? null; renderer.invalidateActive(); }
+      el.style.cursor = onRh || onLh ? 'nwse-resize' : spaceDown || g ? 'grab' : h && s.selection.includes(h.id) ? 'move' : '';
       return;
     }
     if (!moved && Math.hypot(e.clientX - downX, e.clientY - downY) > CLICK_PX) moved = true;
@@ -260,6 +328,29 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
     if (mode === 'pan') {
       setViewport(panBy(store.getState().viewport, e.clientX - lastX, e.clientY - lastY));
       lastX = e.clientX; lastY = e.clientY;
+    } else if (mode === 'marquee') {
+      if (!moved) return;
+      const p = toBoard(e);
+      const x = Math.min(p[0], marqueeStart[0]), y = Math.min(p[1], marqueeStart[1]);
+      const w = Math.abs(p[0] - marqueeStart[0]), h = Math.abs(p[1] - marqueeStart[1]);
+      live.marquee = { x, y, w, h };
+      const inside = store.getState().objects.filter((o) => { // só o que está inteiro dentro do retângulo
+        const b = bounds(o);
+        return b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.h <= y + h;
+      }).map((o) => o.id);
+      const next = [...new Set([...marqueeBase, ...inside])];
+      const cur = store.getState().selection;
+      if (next.length !== cur.length || next.some((id, i) => id !== cur[i])) select(next);
+      renderer.invalidateActive();
+    } else if (mode === 'font' && fontInfo) {
+      const f = fontInfo, p = toBoard(e);
+      const fontPx = Math.min(FONT_PX_MAX, Math.max(FONT_PX_MIN, f.base * Math.max(0.1, 1 + (Math.hypot(p[0] - f.center[0], p[1] - f.center[1]) - f.d0) / Math.max(f.d0, 150 / zoom()))));
+      preview(moveBase.map((o) => (o.id === f.id ? { ...o, fontPx } : o)));
+    } else if (mode === 'resize' && resizeInfo) {
+      const r = resizeInfo, p = toBoard(e);
+      let sx = Math.max(0.1, (p[0] - r.anchor[0]) / r.w), sy = Math.max(0.1, (p[1] - r.anchor[1]) / r.h);
+      if (!e.shiftKey) sx = sy = Math.max(sx, sy); // proporcional; Shift libera cada eixo
+      preview(reconnect(moveBase.map((o) => (r.ids.has(o.id) ? scaleObject(o, r.anchor, sx, sy) : o)), r.ids));
     } else if (mode === 'move') {
       if (!moved) return;
       if (dupPending) { // Alt: as cópias só nascem quando o arrasto realmente começa
@@ -291,20 +382,40 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
   const end = (e: PointerEvent) => {
     clearTimeout(holdTimer);
     if (mode === 'draw') finishStroke(e);
-    else if (mode === 'move') {
+    else if (mode === 'marquee') {
+      if (!moved && hitAtDown) { // clique simples: alterna o objeto na seleção
+        const id = hitAtDown.id;
+        select(marqueeBase.includes(id) ? marqueeBase.filter((x) => x !== id) : [...marqueeBase, id]);
+      }
+      live.marquee = null;
+    } else if (mode === 'font') {
+      if (store.getState().objects !== moveBase) commitFrom(moveBase);
+      fontInfo = null; live.fontSizing = false;
+    } else if (mode === 'resize') {
+      if (store.getState().objects !== moveBase) commitFrom(moveBase);
+      resizeInfo = null; live.resizing = false;
+    } else if (mode === 'move') {
       const d = live.drag;
       if (d && (d.dx || d.dy)) {
         preview(reconnect(moveObjs.map((o) => (d.ids.has(o.id) ? translate(o, [d.dx, d.dy]) : o)), d.ids));
         commitFrom(moveBase);
       } else if (store.getState().objects !== moveBase) commitFrom(moveBase);
+      else if (editOnClick && !moved && hitAtDown) {
+        if (hitAtDown.type === 'text') startEdit(hitAtDown);
+        else startEditLabel(hitAtDown as Shape);
+      }
+      editOnClick = false;
       live.drag = null;
     }
     hold = null;
     live.shapePreview = null;
     live.active = false; live.points = []; live.predicted = [];
     mode = 'none';
+    live.hoverGrip = null;
     renderer.invalidateActive();
   };
+  attachHoverDraw(el, renderer);
+  el.addEventListener('pointerleave', () => { if (live.hoverObjs.length) { live.hoverObjs = []; renderer.invalidateActive(); } });
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
 
@@ -323,6 +434,7 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
   }, { passive: false });
 
   el.addEventListener('dblclick', (e) => {
+    if (blocked()) return; // já entrou em edição pelo clique
     const p = toBoard(e);
     const objs = store.getState().objects;
     const h = pickAt(objs, p, tol());

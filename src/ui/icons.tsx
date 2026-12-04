@@ -16,4 +16,16 @@ export const FillNone = () => <svg viewBox="0 0 24 24"><rect x="4" y="4" width="
 export const Arrow = I('M5 12h14M13 6l6 6-6 6');
 export const ArrowBoth = I('M5 12h14M11 6l-6 6 6 6M13 6l6 6-6 6');
 export const Minus = I('M5 12h14');
+export const Align = I('M4 3v18M8 7h12M8 13h8M8 19h10');
+export const AlignLeft = I('M4 3v18M8 6h12v4H8zM8 14h7v4H8z');
+export const AlignCenterX = I('M12 3v18M5 6h14v4H5zM8 14h8v4H8z');
+export const AlignRight = I('M20 3v18M4 6h12v4H4zM9 14h7v4H9z');
+export const AlignTop = I('M3 4h18M6 8h4v12H6zM14 8h4v7h-4z');
+export const AlignCenterY = I('M3 12h18M6 5h4v14H6zM14 8h4v8h-4z');
+export const AlignBottom = I('M3 20h18M6 4h4v12H6zM14 9h4v7h-4z');
+export const DistributeX = I('M4 3v18M20 3v18M9 8h6v8H9z');
+export const DistributeY = I('M3 4h18M3 20h18M8 9h8v6H8z');
+export const Circle = () => <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /></svg>;
+export const Triangle = I('M12 4 21 20H3z');
+export const Diamond = I('M12 3 21 12 12 21 3 12z');
 export const Download = I('M12 3v12M7 10l5 5 5-5M5 21h14');

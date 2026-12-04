@@ -31,5 +31,12 @@ export const freehand = {
     const points = o.points.slice();
     for (let i = 0; i < points.length; i += 3) { points[i]! += d[0]; points[i + 1]! += d[1]; }
     return { ...o, points };
+  },  scale(o: Freehand, a: Vec2, sx: number, sy: number): Freehand {
+    const points = o.points.slice();
+    for (let i = 0; i < points.length; i += 3) {
+      points[i] = a[0] + (points[i]! - a[0]) * sx;
+      points[i + 1] = a[1] + (points[i + 1]! - a[1]) * sy;
+    }
+    return { ...o, points };
   },
 };

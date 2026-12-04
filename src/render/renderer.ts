@@ -2,6 +2,7 @@ import getStroke from 'perfect-freehand';
 import { store } from '../core/store';
 import { STROKE_PX, type ColorToken, type Freehand, type Size, type WhiteboardObject } from '../core/types';
 import { bounds, labelBoxOf } from '../shapes';
+import { gripBox, resizeHandle, selectedLabelHandle } from '../shapes/grip';
 import { drawLabel, drawText } from '../shapes/text';
 import type { Shape, Vec2 } from '../core/types';
 import { drawStyledShape } from './path-cache';
@@ -16,6 +17,8 @@ export const live = {
   color: 'ink' as ColorToken,
   size: 'm' as Size,
   active: false,
+  /** Como mostrar o traço em andamento: tinta (normal), pontilhado sutil ou nada (modo hover). */
+  trail: 'ink' as 'ink' | 'dotted' | 'hidden',
   /** Arrasto em andamento: só desloca o desenho; os objetos mudam ao soltar. */
   editingId: null as string | null,
   editingLabelId: null as string | null,
@@ -29,6 +32,16 @@ export const live = {
   shapePreview: null as Shape | null,
   /** Animação traço → forma. hideId esconde o objeto real até terminar. */
   morph: null as null | { from: Vec2[]; to: Vec2[]; t0: number; color: ColorToken; size: Size; hideId: string | null },
+  /** Objeto cuja alça está sob o ponteiro (alça opaca). */
+  hoverGrip: null as string | null,
+  /** Objetos com o ponteiro na caixa (mais uma margem): ganham pontilhado sutil e a alça de mover. Podem ser vários. */
+  hoverObjs: [] as string[],
+  /** Retângulo de seleção em andamento (coordenadas do quadro). */
+  marquee: null as null | { x: number; y: number; w: number; h: number },
+  hoverResize: false,
+  resizing: false,
+  hoverFont: false,
+  fontSizing: false,
   drag: null as null | { ids: Set<string>; dx: number; dy: number },
 };
 
@@ -115,12 +128,12 @@ function followDrag(o: WhiteboardObject): WhiteboardObject {
 
 function drawObject(ctx: CanvasRenderingContext2D, o: WhiteboardObject) {
   if (o.type === 'freehand') ctx.fill(pathFor(o));
-  else if (o.type === 'text') drawText(ctx, o);
+  else if (o.type === 'text') drawText(ctx, o, (t) => colors[t] ?? '#000');
   else {
     drawStrokeShape(ctx, o, colors[o.color] ?? '#000');
     if ('label' in o && o.label && o.id !== live.editingLabelId) {
       ctx.fillStyle = colors[o.color] ?? '#000';
-      drawLabel(ctx, o, labelBoxOf(o));
+      drawLabel(ctx, o, labelBoxOf(o), (t) => colors[t] ?? '#000');
     }
   }
 }
@@ -207,6 +220,83 @@ export function createRenderer(staticCanvas: HTMLCanvasElement, activeCanvas: HT
           actx.stroke();
         }
       }
+      if (!live.active && !live.morph && !live.marquee) {
+        const z = st.viewport.zoom, sel = new Set(st.selection);
+        const vx0 = -st.viewport.x / z, vy0 = -st.viewport.y / z, vx1 = vx0 + activeCanvas.width / dprScale / z, vy1 = vy0 + activeCanvas.height / dprScale / z;
+        for (const o of st.objects) {
+          if (o.id === live.editingId || o.id === live.editingLabelId) continue;
+          if (!live.hoverObjs.includes(o.id) && !live.drag?.ids.has(o.id)) continue; // a alça só aparece com o ponteiro sobre o objeto
+          const g = gripBox(o, z);
+          if (g.x > vx1 || g.x + g.w < vx0 || g.y > vy1 || g.y + g.h < vy0) continue;
+          const dragged = live.drag?.ids.has(o.id);
+          const gx = g.x + (dragged ? live.drag!.dx : 0), gy = g.y + (dragged ? live.drag!.dy : 0);
+          const hot = o.id === live.hoverGrip || !!dragged;
+          actx.globalAlpha = hot ? 1 : sel.has(o.id) ? 0.3 : 0.1;
+          actx.fillStyle = accent;
+          actx.beginPath(); actx.roundRect(gx, gy, g.w, g.h, 6 / z); actx.fill();
+          // ícone de "mover": quatro pontas de seta
+          actx.globalAlpha = hot ? 1 : sel.has(o.id) ? 0.55 : 0.3;
+          actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = 2 / z; actx.lineCap = 'round';
+          const cx = gx + g.w / 2, cy = gy + g.h / 2, r = g.w * 0.3, a = g.w * 0.1;
+          actx.beginPath();
+          actx.moveTo(cx - r, cy); actx.lineTo(cx + r, cy); actx.moveTo(cx, cy - r); actx.lineTo(cx, cy + r);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            const tx = cx + dx * r, ty = cy + dy * r;
+            actx.moveTo(tx - dx * a + dy * a, ty - dy * a + dx * a); actx.lineTo(tx, ty); actx.lineTo(tx - dx * a - dy * a, ty - dy * a - dx * a);
+          }
+          actx.stroke();
+          actx.globalAlpha = 1;
+        }
+      }
+      if (!live.active && !live.morph && !live.drag && !live.marquee) {
+        const z = st.viewport.zoom, h = resizeHandle(st.objects, st.selection, z);
+        if (h && !live.editingId && !live.editingLabelId) {
+          const g = h.box, hot = live.hoverResize || live.resizing;
+          actx.globalAlpha = hot ? 1 : 0.3;
+          actx.fillStyle = accent;
+          actx.beginPath(); actx.roundRect(g.x, g.y, g.w, g.h, 6 / z); actx.fill();
+          actx.globalAlpha = hot ? 1 : 0.55;
+          actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = 2 / z; actx.lineCap = 'round';
+          const cx = g.x + g.w / 2, cy = g.y + g.h / 2, r = g.w * 0.28, a = g.w * 0.18;
+          actx.beginPath();
+          actx.moveTo(cx - r, cy - r); actx.lineTo(cx + r, cy + r);
+          actx.moveTo(cx + r - a, cy + r); actx.lineTo(cx + r, cy + r); actx.lineTo(cx + r, cy + r - a);
+          actx.moveTo(cx - r + a, cy - r); actx.lineTo(cx - r, cy - r); actx.lineTo(cx - r, cy - r + a);
+          actx.stroke();
+          actx.globalAlpha = 1;
+        }
+      }
+      if (!live.active && !live.morph && !live.drag && !live.resizing && !live.marquee) {
+        const z = st.viewport.zoom, lh = selectedLabelHandle(st.objects, st.selection, z);
+        if (lh && !live.editingId && !live.editingLabelId) {
+          const g = lh.box, hot = live.hoverFont || live.fontSizing;
+          actx.globalAlpha = hot ? 1 : 0.4;
+          actx.fillStyle = accent;
+          actx.beginPath(); actx.roundRect(g.x, g.y, g.w, g.h, 6 / z); actx.fill();
+          actx.globalAlpha = hot ? 1 : 0.85;
+          actx.fillStyle = hot ? '#fff' : accent;
+          actx.font = `700 ${g.h * 0.72}px sans-serif`; actx.textAlign = 'center'; actx.textBaseline = 'middle';
+          actx.fillText('A', g.x + g.w / 2, g.y + g.h / 2 + g.h * 0.04);
+          actx.textAlign = 'left';
+          actx.globalAlpha = 1;
+        }
+      }
+      if (live.hoverObjs.length && !live.active && !live.drag && !live.resizing && !live.fontSizing && !live.marquee) {
+        for (const o of st.objects) {
+          if (!live.hoverObjs.includes(o.id) || st.selection.includes(o.id)) continue;
+          const b = bounds(o), z = st.viewport.zoom, pad = 4 / z;
+          actx.globalAlpha = 0.4; actx.strokeStyle = accent; actx.lineWidth = 1.25 / z;
+          actx.setLineDash([2 / z, 4 / z]); actx.lineCap = 'round';
+          actx.beginPath(); actx.roundRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2, 6 / z); actx.stroke();
+          actx.setLineDash([]); actx.globalAlpha = 1;
+        }
+      }
+      if (live.marquee) {
+        const m = live.marquee, z = st.viewport.zoom;
+        actx.globalAlpha = 0.12; actx.fillStyle = accent; actx.fillRect(m.x, m.y, m.w, m.h);
+        actx.globalAlpha = 0.9; actx.strokeStyle = accent; actx.lineWidth = 1 / z; actx.strokeRect(m.x, m.y, m.w, m.h);
+        actx.globalAlpha = 1;
+      }
       if (live.morph) {
         drawMorph(actx, live.morph, Math.max(0, (performance.now() - live.morph.t0) / config.morphMs));
       }
@@ -245,7 +335,19 @@ export function createRenderer(staticCanvas: HTMLCanvasElement, activeCanvas: HT
         actx.globalAlpha = 1;
       }
       if (live.shapePreview && !live.morph) drawStrokeShape(actx, live.shapePreview, colors[live.shapePreview.color] ?? '#000');
-      if (live.active && !live.shapePreview && !live.morph && live.points.length >= 3) {
+      if (live.active && live.trail === 'dotted' && !live.morph && live.points.length >= 3) {
+        const z = store.getState().viewport.zoom, gap = 10 / z, r = 1.6 / z;
+        actx.fillStyle = colors[live.color] ?? '#000';
+        actx.globalAlpha = 0.35;
+        let lx = Infinity, ly = Infinity;
+        for (let i = 0; i + 1 < live.points.length; i += 3) {
+          const x = live.points[i]!, y = live.points[i + 1]!;
+          if (Math.hypot(x - lx, y - ly) < gap) continue;
+          lx = x; ly = y;
+          actx.beginPath(); actx.arc(x, y, r, 0, Math.PI * 2); actx.fill();
+        }
+        actx.globalAlpha = 1;
+      } else if (live.active && live.trail === 'ink' && !live.shapePreview && !live.morph && live.points.length >= 3) {
         actx.fillStyle = colors[live.color] ?? '#000';
         actx.fill(outlinePath([...live.points, ...live.predicted], live.size, false));
       }

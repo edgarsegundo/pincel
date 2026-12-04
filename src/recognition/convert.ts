@@ -3,7 +3,7 @@ import type { Freehand, Shape, Vec2 } from '../core/types';
 import { outlineOf, registry } from '../shapes';
 import { resample, signedArea, dist } from '../shapes/geometry';
 import { beautify, type BeautifyCtx } from './beautify';
-import { recognize, type Trigger } from './decide';
+import { recognize, type RecognizeOpts, type Trigger } from './decide';
 import { prepare, toVecs } from './prepare';
 
 function makeShape(stroke: Freehand, type: string, geometry: Record<string, unknown>, from: { source: 'local' | 'ai'; confidence: number; trigger: Trigger }, ctx: BeautifyCtx): Shape {
@@ -17,8 +17,8 @@ function makeShape(stroke: Freehand, type: string, geometry: Record<string, unkn
 }
 
 /** Tenta transformar um traço livre em forma. Mantém o mesmo id (desfazer restaura o traço). */
-export function convertStroke(stroke: Freehand, trigger: Trigger, ctx: BeautifyCtx): Shape | null {
-  const r = recognize(stroke.points, trigger);
+export function convertStroke(stroke: Freehand, trigger: Trigger, ctx: BeautifyCtx, opts?: RecognizeOpts): Shape | null {
+  const r = recognize(stroke.points, trigger, opts);
   return r ? makeShape(stroke, r.type, r.geometry, { source: 'local', confidence: r.confidence, trigger }, ctx) : null;
 }
 

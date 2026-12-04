@@ -2,6 +2,7 @@ import { h, render } from 'preact';
 import { copy, cut, duplicate, paste, selectAll } from './core/clipboard';
 import { redo, store, undo } from './core/store';
 import { attachInput } from './input/pointer';
+import { initShapeMenu } from './input/shape-menu';
 import { blocked, initTextCapture } from './input/text-capture';
 import { importFile } from './persistence/export';
 import { fitContent, resetZoom } from './viewport/actions';
@@ -67,6 +68,7 @@ window.addEventListener('keydown', (e) => {
   fn(e.shiftKey);
 });
 
+initShapeMenu();
 loadBoard().then(startAutosave);
 
 import('./ui/App').then(({ App }) => render(h(App, {}), document.getElementById('ui')!));

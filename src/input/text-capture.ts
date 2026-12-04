@@ -1,10 +1,11 @@
 import { addObject, commit, store } from '../core/store';
 import { rid } from '../core/ids';
-import { TEXT_PX, type Shape, type Text, type Vec2, type WhiteboardObject } from '../core/types';
+import { TEXT_PX, textPx, type ColorToken, type Span, type Shape, type Text, type Vec2, type WhiteboardObject } from '../core/types';
 import { canLabel, closedContaining, labelBoxOf } from '../shapes';
 import { live } from '../render/renderer';
 import { LINE_HEIGHT, textFont } from '../shapes/text';
 import { screenToBoard } from '../viewport/viewport';
+import { adjustSpans, clipSpans, runsOf, setSpanColor } from '../shapes/spans';
 
 /**
  * Um <textarea> sempre focado captura o teclado quando não há edição. No primeiro
@@ -14,6 +15,9 @@ import { screenToBoard } from '../viewport/viewport';
 interface Session { existing: Text | null; labelOf: Shape | null; x: number; y: number; color: Text['color']; size: Text['size'] }
 
 let ta: HTMLTextAreaElement;
+let mirror: HTMLDivElement; // espelho colorido por trás do campo (o texto do campo fica transparente)
+let spans: Span[] = []; // cores por trecho do texto em edição
+let prevText = '';
 let session: Session | null = null;
 let last: Vec2 | null = null; // última posição do ponteiro, em pixels de tela
 let renderer: { invalidateStatic(): void };
@@ -25,14 +29,52 @@ export const isEditing = () => session !== null;
 /** Teclado pertence a outra coisa (edição de texto ou painel aberto). */
 export const blocked = () => session !== null || !!document.querySelector('dialog[open]');
 
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function renderMirror() {
+  if (!session) { mirror.style.display = 'none'; return; }
+  const cs = getComputedStyle(ta), text = ta.value;
+  Object.assign(mirror.style, {
+    display: 'block', left: ta.style.left, top: ta.style.top, width: ta.style.width, height: ta.style.height,
+    fontSize: ta.style.fontSize, textAlign: ta.style.textAlign, whiteSpace: cs.whiteSpace, color: `var(--draw-${session.color})`,
+  });
+  mirror.innerHTML = runsOf(spans, 0, text.length)
+    .map((r) => `<span style="color:${r.color ? `var(--draw-${r.color})` : 'inherit'}">${esc(text.slice(r.a, r.b))}</span>`)
+    .join('') + '\u200b';
+}
+
+/** Mantém os trechos coloridos alinhados ao texto depois de uma edição. */
+function syncSpans() {
+  if (!session) return;
+  spans = adjustSpans(spans, prevText, ta.value);
+  prevText = ta.value;
+}
+
+/** Cor num trecho do texto em edição: a seleção (ou o texto todo, se nada estiver selecionado). Devolve false fora da edição. */
+export function applyEditColor(c: ColorToken): boolean {
+  if (!session) return false;
+  let s = ta.selectionStart, e = ta.selectionEnd;
+  if (s === e) { s = 0; e = ta.value.length; }
+  const base = (session.existing ?? session.labelOf)?.color ?? session.color;
+  spans = setSpanColor(spans, s, e, c, base);
+  renderMirror();
+  return true;
+}
+
 function layout() {
+  layoutField();
+  renderMirror();
+}
+
+function layoutField() {
   if (!session) return;
   const { viewport: v } = store.getState();
-  const px = TEXT_PX[session.size] * v.zoom;
+  const obj = session.existing ?? session.labelOf;
+  const px = (obj ? textPx(obj) : TEXT_PX[session.size]) * v.zoom;
   ta.style.left = `${session.x * v.zoom + v.x}px`;
   ta.style.top = `${session.y * v.zoom + v.y}px`;
   ta.style.fontSize = `${px}px`;
-  ta.style.color = `var(--draw-${session.color})`;
+  ta.style.color = 'transparent'; // quem mostra o texto é o espelho colorido
   ta.style.height = '1px';
   if (session.labelOf) { // rótulo: centralizado na área da forma, quebrando linha na largura dela
     const box = labelBoxOf(session.labelOf);
@@ -52,7 +94,10 @@ function layout() {
 
 function begin(s: Session, value?: string) {
   session = s;
+  spans = (s.existing?.spans ?? (s.labelOf as { label?: { spans?: Span[] } } | null)?.label?.spans ?? []).map((x) => ({ ...x }));
+  prevText = s.existing?.text ?? (s.labelOf as { label?: { text: string } } | null)?.label?.text ?? '';
   if (value !== undefined) ta.value = value;
+  syncSpans();
   live.editingId = s.existing?.id ?? null;
   live.editingLabelId = s.labelOf?.id ?? null;
   ta.setAttribute('wrap', s.labelOf ? 'soft' : 'off');
@@ -68,23 +113,32 @@ function finish() {
   if (!s) return;
   session = null;
   const value = ta.value.replace(/\s+$/, '');
+  const sp = clipSpans(spans, value.length), spKey = JSON.stringify(sp);
   if (s.labelOf) {
     const id = s.labelOf.id;
-    const cur = store.getState().objects.find((o) => o.id === id) as (Shape & { label?: { text: string } }) | undefined;
-    if (cur && (cur.label?.text ?? '') !== value) {
-      const next = { ...cur, label: value ? { text: value } : undefined };
+    const cur = store.getState().objects.find((o) => o.id === id) as (Shape & { label?: { text: string; spans?: Span[] } }) | undefined;
+    if (cur && ((cur.label?.text ?? '') !== value || JSON.stringify(cur.label?.spans ?? []) !== spKey)) {
+      const next = { ...cur, label: value ? { text: value, ...(sp.length ? { spans: sp } : {}) } : undefined };
       if (!value) delete next.label;
       commit(store.getState().objects.map((o) => (o.id === id ? (next as WhiteboardObject) : o)));
     }
   } else if (s.existing) {
     const id = s.existing.id;
     if (!value) commit(store.getState().objects.filter((o) => o.id !== id));
-    else if (value !== s.existing.text) commit(store.getState().objects.map((o) => (o.id === id ? { ...(o as Text), text: value } : o)));
+    else if (value !== s.existing.text || JSON.stringify(s.existing.spans ?? []) !== spKey) {
+      commit(store.getState().objects.map((o) => {
+        if (o.id !== id) return o;
+        const { spans: _old, ...rest } = o as Text;
+        return { ...rest, text: value, ...(sp.length ? { spans: sp } : {}) } as Text;
+      }));
+    }
   } else if (value) {
-    addObject({ id: rid(), type: 'text', color: s.color, size: s.size, seed: 0, createdAt: Date.now(), x: s.x, y: s.y, text: value });
+    addObject({ id: rid(), type: 'text', color: s.color, size: s.size, seed: 0, createdAt: Date.now(), x: s.x, y: s.y, text: value, ...(sp.length ? { spans: sp } : {}) });
   }
   live.editingId = null;
   live.editingLabelId = null;
+  spans = []; prevText = '';
+  renderMirror();
   renderer.invalidateStatic();
   // Recria o campo: o navegador guarda o histórico interno de desfazer de cada <textarea>
   // (com os nós dos textos já digitados), o que vazaria memória a cada texto escrito.
@@ -145,7 +199,7 @@ function mount() {
   el.setAttribute('aria-label', 'Texto');
   el.spellcheck = false;
   el.addEventListener('compositionstart', startFromTyping);
-  el.addEventListener('input', () => { startFromTyping(); layout(); });
+  el.addEventListener('input', () => { startFromTyping(); syncSpans(); layout(); });
   el.addEventListener('keydown', (e) => {
     if (session && e.code === 'Escape') { e.preventDefault(); finish(); }
     if (!session && e.code === 'Enter') e.preventDefault();
@@ -157,6 +211,8 @@ function mount() {
   });
   document.body.appendChild(el);
   ta = el;
+  mirror ??= Object.assign(document.createElement('div'), { className: 'capture-mirror' });
+  if (!mirror.isConnected) document.body.appendChild(mirror);
 }
 
 export function initTextCapture(r: { invalidateStatic(): void }) {
