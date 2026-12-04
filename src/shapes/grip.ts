@@ -11,15 +11,6 @@ export function gripBox(o: WhiteboardObject, zoom: number): Box {
   return { x: b.x - s + overlap, y: b.y - s + overlap, w: s, h: s };
 }
 
-/** Alça sob o ponto (a do objeto mais ao topo vence). */
-export function gripAt(objects: WhiteboardObject[], p: Vec2, zoom: number): WhiteboardObject | undefined {
-  for (let i = objects.length - 1; i >= 0; i--) {
-    const g = gripBox(objects[i]!, zoom);
-    if (p[0] >= g.x && p[0] <= g.x + g.w && p[1] >= g.y && p[1] <= g.y + g.h) return objects[i];
-  }
-  return undefined;
-}
-
 /** Alça de redimensionar: canto inferior direito da caixa que envolve a seleção. */
 export function resizeHandle(objects: WhiteboardObject[], selection: string[], zoom: number): { box: Box; anchor: Vec2; bounds: Box } | null {
   if (!selection.length) return null;

@@ -225,17 +225,17 @@ export function createRenderer(staticCanvas: HTMLCanvasElement, activeCanvas: HT
         const vx0 = -st.viewport.x / z, vy0 = -st.viewport.y / z, vx1 = vx0 + activeCanvas.width / dprScale / z, vy1 = vy0 + activeCanvas.height / dprScale / z;
         for (const o of st.objects) {
           if (o.id === live.editingId || o.id === live.editingLabelId) continue;
-          if (!live.hoverObjs.includes(o.id) && !live.drag?.ids.has(o.id)) continue; // a alça só aparece com o ponteiro sobre o objeto
           const g = gripBox(o, z);
           if (g.x > vx1 || g.x + g.w < vx0 || g.y > vy1 || g.y + g.h < vy0) continue;
           const dragged = live.drag?.ids.has(o.id);
           const gx = g.x + (dragged ? live.drag!.dx : 0), gy = g.y + (dragged ? live.drag!.dy : 0);
           const hot = o.id === live.hoverGrip || !!dragged;
-          actx.globalAlpha = hot ? 1 : sel.has(o.id) ? 0.3 : 0.1;
+          const near = live.hoverObjs.includes(o.id); // ponteiro na área do objeto: visual de sempre; fora dela, só um sinal bem discreto
+          actx.globalAlpha = hot ? 1 : near ? (sel.has(o.id) ? 0.3 : 0.1) : sel.has(o.id) ? 0.1 : 0.05;
           actx.fillStyle = accent;
           actx.beginPath(); actx.roundRect(gx, gy, g.w, g.h, 6 / z); actx.fill();
           // ícone de "mover": quatro pontas de seta
-          actx.globalAlpha = hot ? 1 : sel.has(o.id) ? 0.55 : 0.3;
+          actx.globalAlpha = hot ? 1 : near ? (sel.has(o.id) ? 0.55 : 0.3) : sel.has(o.id) ? 0.2 : 0.12;
           actx.strokeStyle = hot ? '#fff' : accent; actx.lineWidth = 2 / z; actx.lineCap = 'round';
           const cx = gx + g.w / 2, cy = gy + g.h / 2, r = g.w * 0.3, a = g.w * 0.1;
           actx.beginPath();

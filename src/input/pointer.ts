@@ -234,7 +234,6 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
     lastX = downX = e.clientX; lastY = downY = e.clientY; downT = Date.now(); moved = false; lastShift = multi(e);
     if (e.button === 1 || spaceDown) { mode = 'pan'; return; }
     if (e.button !== 0) return;
-    const hovered = live.hoverObjs; // a alça só existe (e só pega clique) enquanto o objeto está em foco
     live.hoverObjs = [];
 
     const s = store.getState();
@@ -255,7 +254,7 @@ export function attachInput(el: HTMLElement, renderer: Renderer) {
       live.resizing = true;
       return;
     }
-    const grip = [...s.objects].reverse().find((o) => hovered.includes(o.id) && inBox(gripBox(o, zoom()), p));
+    const grip = [...s.objects].reverse().find((o) => inBox(gripBox(o, zoom()), p));
     if (grip) { // alça de arrastar: seleciona o objeto (Shift soma à seleção) e já começa a mover
       hitAtDown = grip;
       if (!s.selection.includes(grip.id)) select(multi(e) ? [...s.selection, grip.id] : [grip.id]);
